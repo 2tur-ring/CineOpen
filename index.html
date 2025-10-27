@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>CineOpen - Catálogo de Mídia</title>
+
+  <!-- PWA Manifest e Cor do Tema -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#192a56">
+  <link rel="apple-touch-icon" href="https://placehold.co/192x192/673AB7/FFF?text=BF">
+  <link rel="icon" href="https://placehold.co/192x192/673AB7/FFF?text=BF" type="image/png">
+
+  <!-- Tailwind CDN + Font Awesome (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+
+  <!-- Tailwind config fix -->
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'navy-blue': '#0f1724',
+            'darker-blue': '#0b1220',
+            'secondary-vibrant': '#7C4DFF',
+            'brand-black': '#0b0b0b',
+            'text-light': '#E6EEF8'
+          },
+          fontFamily: {
+            sans: ['Inter', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root{
+      --bg-img: url('https://img.freepik.com/fotos-premium/popcorn-bucket-clapper-board-und-filmrolle-im-grossen-kino_285885-2748.jpg');
+    }
+    /* Reset básico */
+    html,body{height:100%; margin:0; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;}
+
+    /* Fundo global */
+    body {
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background-image: var(--bg-img);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+      color: var(--tw-prose-body, #E6EEF8);
+      min-height: 100vh;
+    }
+
+    /* Overlay escuro para contraste (colocado atrás do conteúdo) */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      z-index: -1;
+    }
+
+    /* Pequenos ajustes para que app possa rolar normalmente */
+    #app { min-height: 100vh; }
+
+    /* Horizontal scroll wrapper */
+    .horizontal-scroll {
+      display: flex;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      gap: 1rem;
+      padding-bottom: .5rem;
+    }
+    .horizontal-scroll::-webkit-scrollbar { height: 6px; }
+    .horizontal-scroll::-webkit-scrollbar-thumb { background-color: #9FA8DA; border-radius: 3px; }
+
+    /* Animação carrossel (desktop) */
+    @keyframes scroll-left {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+    @media(min-width:640px){
+      .scrolling-wrapper{ display:flex; animation:scroll-left 60s linear infinite; }
+      .horizontal-scroll:hover .scrolling-wrapper{ animation-play-state:paused; }
+    }
+
+    /* Preloader - container e animação das letras */
+    #preloader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 16px;
+      background: linear-gradient(180deg, rgba(0,0,0,0.95), rgba(0,0,0,0.9));
+      z-index: 9999;
+    }
+    #preloader-animation-container{ display:flex; align-items:flex-end; height:80px; gap:8px; }
+    .preloader-letter {
+      font-size: 2.5rem;
+      font-weight: 800;
+      color: #fff;
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity .45s ease, transform .45s ease;
+      letter-spacing: .025em;
+    }
+    .preloader-dot {
+      width: 12px; height:12px; border-radius:50%;
+      background: #673AB7; animation: bounce 0.5s ease-in-out infinite alternate;
+    }
+    @keyframes bounce { from{ transform: translateY(0);} to{ transform: translateY(-40px);} }
+
+    /* Player modal improvements */
+    .modal { position: fixed; inset: 0; display: none; z-index: 60; align-items: center; justify-content: center; padding: 2rem; }
+    .modal.open { display: flex; }
+    .modal-backdrop { position:absolute; inset:0; background: rgba(0,0,0,0.8); }
+    .modal-content { position:relative; width:100%; max-width: 960px; max-height: 90vh; overflow:auto; z-index: 10; }
+
+    /* Accessibility focus outline for interactive elements */
+    :focus{ outline: 3px solid rgba(124,77,255,0.6); outline-offset: 2px; }
+
+    /* Small style fix for badge on cards (ensure readable) */
+    .card-badge { backdrop-filter: blur(6px); background: rgba(0,0,0,0.65); }
+
+    /* Footer fade initially hidden then shown by script */
+    #footer{ transition: opacity .5s ease; }
+  </style>
+</head>
+
+<body>
+  <!-- Preloader -->
+  <div id="preloader" aria-hidden="false">
+    <div id="preloader-animation-container" aria-hidden="true"></div>
+    <div class="text-gray-300 text-sm tracking-widest">TURING</div>
+  </div>
+
+  <!-- App principal -->
+  <div id="app" class="min-h-screen pb-10 opacity-0 transition-opacity duration-700">
+
+    <!-- Cabeçalho -->
+    <header class="sticky top-0 z-50 bg-navy-blue/60 backdrop-blur-sm shadow-xl px-4 py-3 sm:px-8 flex justify-between items-center">
+      <div class="flex items-center gap-4">
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-white">CineOpen</h1>
+        <button id="installButton" class="hidden ml-2 px-3 py-1 rounded-md bg-secondary-vibrant text-white text-sm hover:opacity-90" aria-hidden="true">
+          <i class="fas fa-download mr-2"></i> Baixar App
+        </button>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="search-container" class="relative w-64 hidden sm:block">
+          <input type="text" id="search-input-header" placeholder="Pesquisar..." class="w-full p-2 pl-10 rounded-full text-sm bg-white/10 text-white border border-secondary-vibrant focus:outline-none focus:ring-2 focus:ring-secondary-vibrant transition" />
+          <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-secondary-vibrant text-sm"></i>
+        </div>
+        <button id="mobile-search-btn" class="sm:hidden text-white text-lg"><i class="fas fa-search"></i></button>
+      </div>
+    </header>
+
+    <!-- Barra de Pesquisa Mobile -->
+    <div id="mobile-search-bar" class="p-4 bg-navy-blue hidden"></div>
+
+    <!-- Navegação -->
+    <nav class="p-4 bg-navy-blue text-white shadow-lg">
+      <div class="flex space-x-4 overflow-x-auto whitespace-nowrap">
+        <a href="#filmes" class="font-semibold hover:text-secondary-vibrant transition duration-200 text-sm sm:text-base">Filmes</a>
+        <a href="#series" class="font-semibold hover:text-secondary-vibrant transition duration-200 text-sm sm:text-base">Séries</a>
+        <a href="#animes" class="font-semibold hover:text-secondary-vibrant transition duration-200 text-sm sm:text-base">Animes</a>
+      </div>
+    </nav>
+
+    <!-- Conteúdo principal -->
+    <main class="p-4 sm:p-8">
+      <!-- 1. Filmes -->
+      <section id="filmes" class="mb-10 overflow-hidden">
+        <h2 class="text-3xl font-bold mb-4 text-text-light">Filmes</h2>
+        <div id="filmes-carousel" class="horizontal-scroll gap-4 pb-4"></div>
+      </section>
+
+      <!-- 2. Séries -->
+      <section id="series" class="mb-10 overflow-hidden">
+        <h2 class="text-3xl font-bold mb-4 text-text-light">Séries</h2>
+        <div id="series-carousel" class="horizontal-scroll gap-4 pb-4"></div>
+      </section>
+
+      <!-- 3. Animes -->
+      <section id="animes" class="mb-10 overflow-hidden">
+        <h2 class="text-3xl font-bold mb-4 text-text-light">Animes</h2>
+        <div id="animes-carousel" class="horizontal-scroll gap-4 pb-4"></div>
+      </section>
+    </main>
+
+  </div>
+
+  <!-- Rodapé -->
+  <footer id="footer" class="text-center p-6 border-t border-gray-700 text-gray-400 text-sm">
+    <p>&copy; 2025 Turing. Todos os direitos reservados.</p>
+    <a href="#" onclick="openPrivacyModal(event)" class="mt-2 inline-block hover:text-secondary-vibrant transition-colors">Política de Privacidade</a>
+  </footer>
+
+  <!-- MODAL DO PLAYER/DETALHES (melhorado) -->
+  <div id="player-modal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-backdrop" data-action="close-modal"></div>
+
+    <div class="modal-content bg-navy-blue rounded-xl shadow-2xl p-6 sm:p-8 mx-4">
+      <button id="player-close-btn" aria-label="Fechar player" class="absolute top-5 right-6 text-white text-3xl hover:text-secondary-vibrant transition">&times;</button>
+
+      <h2 id="player-title" class="text-3xl sm:text-4xl font-extrabold text-secondary-vibrant mb-4"></h2>
+      <p id="player-description" class="text-lg text-text-light mb-6"></p>
+
+      <div id="video-container-wrapper" class="w-full bg-gray-900 rounded-lg overflow-hidden aspect-video mb-8 border-4 border-secondary-vibrant hidden">
+        <div id="video-container" class="w-full h-full"></div>
+      </div>
+
+      <div id="seasons-list" class="mb-8"></div>
+
+      <div id="player-placeholder" class="w-full h-full hidden items-center justify-center flex-col">
+        <i class="fas fa-play-circle text-white text-6xl opacity-75"></i>
+        <p id="player-placeholder-text" class="text-white font-medium text-sm sm:text-lg mt-4">Simulação de Player de Vídeo</p>
+      </div>
+
+      <div class="flex flex-wrap justify-between items-center gap-4 mb-8">
+        <button id="player-play-btn" class="flex items-center space-x-2 px-6 py-3 bg-secondary-vibrant text-white font-bold rounded-lg shadow-lg hover:bg-purple-700 transition">
+          <i class="fas fa-play"></i>
+          <span>Reproduzir Agora</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DA POLÍTICA DE PRIVACIDADE (corrigido) -->
+  <div id="privacy-modal" class="fixed inset-0 bg-black bg-opacity-90 z-50 hidden p-4 sm:p-8 overflow-y-auto">
+    <div class="max-w-4xl mx-auto relative">
+      <button onclick="closePrivacyModal()" class="absolute top-4 right-4 text-white text-3xl hover:text-secondary-vibrant transition duration-200">&times;</button>
+      <div class="bg-navy-blue rounded-xl shadow-2xl p-6 sm:p-8 mt-10 text-text-light">
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-secondary-vibrant mb-6">Política de Privacidade</h2>
+        <div class="space-y-4 text-gray-300">
+          <p><strong>Última atualização:</strong> 2025</p>
+          <h3 class="text-xl font-bold text-white pt-4">1. Informações que Coletamos</h3>
+          <p>Coletamos informações para fornecer e melhorar nossos serviços. Isso inclui informações que você nos fornece diretamente, como ao criar uma conta, e informações que coletamos automaticamente, como seu endereço IP e dados de uso do serviço.</p>
+
+          <h3 class="text-xl font-bold text-white pt-4">2. Como Usamos Suas Informações</h3>
+          <p>Utilizamos as informações coletadas para operar, manter e fornecer os recursos e funcionalidades do serviço, para nos comunicarmos com você, para personalizar o conteúdo e para fins de segurança.</p>
+
+          <h3 class="text-xl font-bold text-white pt-4">3. Compartilhamento de Informações</h3>
+          <p>Não compartilhamos suas informações pessoais com terceiros, exceto conforme descrito nesta política ou com o seu consentimento. Podemos compartilhar informações com fornecedores de serviços que nos auxiliam na operação do nosso negócio.</p>
+
+          <h3 class="text-xl font-bold text-white pt-4">4. TURING</h3>
+          <p>Empresa que busca inovar e transformar o mundo através da tecnologia e da inteligência artificial, liderada por "ERNESTO FERNANDO MATEUS & BILLGATESCOACH".</p>
+
+          <h3 class="text-xl font-bold text-white pt-4">5. Seus Direitos</h3>
+          <p>Você tem o direito de acessar, corrigir ou excluir suas informações pessoais. Entre em contato conosco para exercer esses direitos.</p>
+
+          <h3 class="text-xl font-bold text-white pt-4">6. Contato</h3>
+          <p>Se você tiver alguma dúvida sobre esta Política de Privacidade, entre em contato conosco pelo e-mail: <a href="mailto:turingtech2025@gmail.com" class="text-secondary-vibrant">turingtech2025@gmail.com</a>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== SCRIPTS (mantive e corrigi onde necessário) ====== -->
+  <script>
+    // ===== Mocks - mantive os teus dados =====
+    const allContent = [
+      { id: 1, title: 'O Código do Silêncio', category: 'Filmes', description: 'Um thriller de espionagem que se desenrola no coração de Munique.', imageUrl: 'https://placehold.co/300x450/1A237E/FFF?text=Código+Silêncio', runtime: '2h 15m' },
+      { id: 2, title: 'A Ascensão de Vênus', category: 'Filmes', description: 'Ficção científica épica sobre a colonização de um novo planeta.', imageUrl: 'https://placehold.co/300x450/673AB7/FFF?text=Ascensão+Vênus', runtime: '1h 58m' },
+      { id: 3, title: 'A Maldição da Casa Antiga', category: 'Filmes', description: 'Um filme de terror psicológico com reviravoltas inesperadas.', imageUrl: 'https://placehold.co/300x450/42A5F5/FFF?text=Maldição+Antiga', runtime: '1h 40m' },
+      { id: 4, title: 'O Último Ronin', category: 'Filmes', description: 'Drama histórico sobre um samurai em busca de redenção.', imageUrl: 'https://placehold.co/300x450/1976D2/FFF?text=Ronin', runtime: '2h 20m' },
+
+      { id: 5, title: 'Sombra da Cidade', category: 'Séries', description: 'Série de detetives neo-noir, com 3 temporadas completas.', imageUrl: 'https://placehold.co/300x450/673AB7/FFF?text=Sombra+Cidade', seasons: 3 },
+      { id: 6, title: 'Projecto Épsilon', category: 'Séries', description: 'Suspense de conspiração política e alta tecnologia.', imageUrl: 'https://placehold.co/300x450/303F9F/FFF?text=Projecto+Epsilon', seasons: 1 },
+      { id: 7, title: 'Herdeiros do Vento', category: 'Séries', description: 'Drama familiar que se passa durante a corrida do ouro.', imageUrl: 'https://placehold.co/300x450/4527A0/FFF?text=Herdeiros+Vento', seasons: 5 },
+
+      { id: 8, title: 'Guerra dos Elementos', category: 'Animes', description: 'Anime Shonen de batalha e magia com jovens protagonistas.', imageUrl: 'https://img.elo7.com.br/product/original/2E48E98/big-poster-do-anime-demon-slayer-kimetsu-no-yaiba-lo01-90x60-poster-de-anime.jpg', seasons: [
+          { season: 1, episodes: [
+            { episode: 1, title: 'O Despertar', videoUrl: 'https://archive.org/download/2x-1_20250927/2x2.mp4' },
+            { episode: 2, title: 'A Primeira Batalha', videoUrl: 'https://archive.org/download/cartoons/cartoons_512kb.mp4' }
+          ]}
+      ]},
+      { id: 9, title: 'Crônicas do Nexus', category: 'Animes', description: 'Cyberpunk e mistério em uma metrópole futurista.', imageUrl: 'https://i.pinimg.com/originals/93/13/e3/9313e3fb1755630894744f2e37d40a23.jpg', seasons: [
+          { season: 1, episodes: [
+            { episode: 1, title: 'Luzes de Neon', videoUrl: 'https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4' }
+          ]}
+      ]},
+      { id: 10, title: 'Solo Leveling', category: 'Animes', description: 'Em um mundo onde caçadores com poderes mágicos lutam contra monstros mortais...', imageUrl: 'https://placehold.co/300x450/FF5722/FFF?text=Solo+Leveling', seasons: [
+          { season: 1, episodes: [
+            { episode: 1, title: "I'm Used to It", videoUrl: 'https://archive.org/download/2x-1_20250927/2x1.mp4' },
+            { episode: 2, title: 'If I had one more chance', videoUrl: 'https://archive.org/download/Popeye_the_Sailor_Meets_Sindbad_the_Sailor/Popeye_the_Sailor_Meets_Sindbad_the_Sailor_512kb.mp4' },
+            { episode: 3, title: "It's like a game", videoUrl: 'https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4' }
+          ]},
+          { season: 2, episodes: [
+            { episode: 1, title: 'A Nova Ameaça (Exemplo)', videoUrl: 'https://archive.org/download/cartoons/cartoons_512kb.mp4' }
+          ]}
+      ]}
+    ];
+
+    // Map de carrosséis (igual ao teu)
+    const carouselMap = {
+      'Filmes': 'filmes-carousel',
+      'Séries': 'series-carousel',
+      'Animes': 'animes-carousel'
+    };
+
+    /**
+     * Gera card — mantive visual e classes originais, porém tornei a lógica do badge mais robusta.
+     */
+    function createContentCard(item){
+      const widthClass = "w-40 sm:w-56";
+      let badgeText = '';
+
+      if(item.category === 'Filmes'){
+        badgeText = item.runtime || '';
+      } else if (Array.isArray(item.seasons)){
+        badgeText = `${item.seasons.length} Temp.`;
+      } else if (typeof item.seasons === 'number'){
+        badgeText = `${item.seasons} Temp.`;
+      } else if (item.episodes){
+        badgeText = `${item.episodes} Eps.`;
+      }
+
+      return `
+        <div onclick="openPlayer(${item.id})" class="flex-none ${widthClass} cursor-pointer group mx-2 h-full">
+          <div class="bg-navy-blue rounded-xl shadow-xl overflow-hidden">
+            <div class="relative w-full h-64 sm:h-80 overflow-hidden">
+              <img src="${item.imageUrl}" alt="Capa de ${item.title}" class="w-full h-full object-cover group-hover:opacity-50 transition-opacity duration-300" onerror="this.onerror=null; this.src='https://placehold.co/300x450/${item.category==='Filmes'?'1A237E': item.category==='Séries'?'673AB7':'42A5F5' }/FFF?text=${encodeURIComponent(item.title.substring(0,10))}';" />
+              <div class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                <i class="fas fa-play-circle text-white text-6xl"></i>
+              </div>
+              <span class="absolute bottom-0 left-0 px-3 py-1 text-xs font-bold rounded-tr-xl text-white card-badge">
+                ${badgeText}
+              </span>
+            </div>
+            <div class="p-3">
+              <h3 class="text-base font-semibold text-text-light truncate">${item.title}</h3>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * Renderiza carrosséis (mantive a lógica de duplicação para efeito infinito)
+     */
+    function renderContentSections(){
+      Object.keys(carouselMap).forEach(category=>{
+        const carouselContainer = document.getElementById(carouselMap[category]);
+        if(!carouselContainer) return;
+        carouselContainer.innerHTML = '';
+
+        const contentList = allContent.filter(i => i.category === category);
+        if(contentList.length === 0){
+          carouselContainer.innerHTML = `<p class="text-gray-400">Nenhum conteúdo disponível nesta categoria.</p>`;
+          return;
+        }
+
+        let cardsHtml = '';
+        contentList.forEach(item => cardsHtml += createContentCard(item));
+
+        if(window.innerWidth < 640){
+          carouselContainer.innerHTML = cardsHtml;
+        } else {
+          const scrollingWrapper = document.createElement('div');
+          scrollingWrapper.className = 'scrolling-wrapper';
+          scrollingWrapper.innerHTML = cardsHtml + cardsHtml; // duplica
+          carouselContainer.appendChild(scrollingWrapper);
+        }
+      });
+    }
+
+    /**
+     * Player / modal logic (melhorada)
+     */
+    function openPlayer(id){
+      const item = allContent.find(i => i.id === id);
+      if(!item) return;
+
+      const modal = document.getElementById('player-modal');
+      const seasonsListContainer = document.getElementById('seasons-list');
+      const videoWrapper = document.getElementById('video-container-wrapper');
+      const videoContainer = document.getElementById('video-container');
+
+      document.getElementById('player-title').textContent = item.title;
+      document.getElementById('player-description').textContent = item.description || '';
+
+      seasonsListContainer.innerHTML = '';
+      videoWrapper.classList.add('hidden');
+      videoContainer.innerHTML = '';
+
+      // se tem temporadas (array)
+      if(Array.isArray(item.seasons) && item.seasons.length){
+        let seasonsHtml = '';
+        item.seasons.forEach(season => {
+          seasonsHtml += `<h3 class="text-2xl font-bold text-white mt-6 mb-3">Temporada ${season.season}</h3>`;
+          seasonsHtml += '<div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">';
+          season.episodes.forEach(ep => {
+            seasonsHtml += `
+              <button onclick="playEpisode(${item.id}, ${season.season}, ${ep.episode})" id="ep-btn-${season.season}-${ep.episode}" class="text-left p-4 bg-gray-800 rounded-lg hover:bg-secondary-vibrant transition-colors duration-200 group">
+                <span class="font-semibold text-text-light">Episódio ${ep.episode}: ${ep.title}</span>
+                <i class="fas fa-play-circle text-transparent ml-2 group-hover:text-white"></i>
+              </button>
+            `;
+          });
+          seasonsHtml += '</div>';
+        });
+        seasonsListContainer.innerHTML = seasonsHtml;
+      } else if (item.videoUrl){
+        // é filme (objeto tem videoUrl)
+        playEpisode(item.id);
+      } else {
+        videoWrapper.classList.remove('hidden');
+        const placeholder = document.getElementById('player-placeholder').cloneNode(true);
+        placeholder.classList.remove('hidden'); placeholder.classList.add('flex');
+        document.getElementById('player-placeholder-text').textContent = "Streaming não disponível para este título.";
+        videoContainer.appendChild(placeholder);
+      }
+
+      // Abrir modal e bloquear scroll
+      openModal('player-modal');
+    }
+
+    function playEpisode(itemId, seasonNum=null, episodeNum=null){
+      const item = allContent.find(i => i.id === itemId);
+      if(!item) return;
+      let episodeData = null;
+
+      if(seasonNum !== null){
+        const season = Array.isArray(item.seasons) ? item.seasons.find(s => s.season === seasonNum) : null;
+        if(season) episodeData = season.episodes.find(e => e.episode === episodeNum);
+      } else {
+        episodeData = item;
+      }
+
+      if(episodeData && episodeData.videoUrl){
+        const videoWrapper = document.getElementById('video-container-wrapper');
+        const videoContainer = document.getElementById('video-container');
+        videoWrapper.classList.remove('hidden');
+        // limpa e coloca o elemento <video>
+        videoContainer.innerHTML = `<video id="main-player" class="w-full h-full" controls autoplay playsinline>
+            <source src="${episodeData.videoUrl}" type="video/mp4">
+            Seu navegador não suporta a tag de vídeo.
+          </video>`;
+        // atualiza botões de episódio
+        document.querySelectorAll('[id^="ep-btn-"]').forEach(btn => btn.classList.remove('bg-secondary-vibrant'));
+        if(seasonNum !== null){
+          const btn = document.getElementById(`ep-btn-${seasonNum}-${episodeNum}`);
+          if(btn) btn.classList.add('bg-secondary-vibrant');
+        }
+      } else {
+        console.warn('Vídeo não disponível para este item/episódio');
+      }
+    }
+
+    function closePlayer(){
+      // para e limpa
+      const player = document.getElementById('main-player');
+      if(player){
+        try{ player.pause(); player.removeAttribute('src'); player.load(); }catch(e){}
+      }
+      closeModal('player-modal');
+    }
+
+    // ===== modal helpers (genéricos) =====
+    function openModal(id){
+      const modal = document.getElementById(id);
+      if(!modal) return;
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden','false');
+      document.body.style.overflow = 'hidden'; // bloqueia scroll do background
+
+      // foco no primeiro elemento interativo dentro do modal
+      setTimeout(()=>{
+        const focusable = modal.querySelector('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        if(focusable) focusable.focus();
+      },100);
+    }
+
+    function closeModal(id){
+      const modal = document.getElementById(id);
+      if(!modal) return;
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden','true');
+      document.body.style.overflow = 'auto';
+    }
+
+    // Fecha modal ao clicar no backdrop
+    document.addEventListener('click', (ev) => {
+      // fechar player ao clicar no backdrop
+      if(ev.target && ev.target.dataset && ev.target.dataset.action === 'close-modal'){
+        closePlayer();
+      }
+    });
+
+    // Fechar com ESC
+    document.addEventListener('keydown', (ev) => {
+      if(ev.key === 'Escape'){
+        // fecha player se aberto
+        const playerModal = document.getElementById('player-modal');
+        if(playerModal && playerModal.classList.contains('open')){
+          closePlayer();
+        }
+        // fecha privacy se aberto
+        const privacy = document.getElementById('privacy-modal');
+        if(privacy && !privacy.classList.contains('hidden')){
+          closePrivacyModal();
+        }
+      }
+    });
+
+    // Associa botão fechar do player
+    document.getElementById('player-close-btn').addEventListener('click', closePlayer);
+
+    // ===== Mobile search toggle (mantive tua lógica) =====
+    document.getElementById('mobile-search-btn').addEventListener('click', () => {
+      const mobileSearchBar = document.getElementById('mobile-search-bar');
+      const isHidden = mobileSearchBar.classList.contains('hidden');
+      if(isHidden){
+        const desktopSearch = document.getElementById('search-container').cloneNode(true);
+        desktopSearch.classList.remove('hidden', 'sm:block');
+        desktopSearch.classList.add('w-full', 'max-w-full');
+        mobileSearchBar.innerHTML = '';
+        mobileSearchBar.appendChild(desktopSearch);
+        mobileSearchBar.classList.remove('hidden');
+      } else {
+        mobileSearchBar.classList.add('hidden');
+      }
+    });
+
+    // ===== Preloader animation (mantive a tua abordagem) =====
+    function handlePreloader(){
+      const textToAnimate = "CineOpen";
+      const animationContainer = document.getElementById('preloader-animation-container');
+      const preloader = document.getElementById('preloader');
+      const appContainer = document.getElementById('app');
+
+      // limpar se houver algo
+      animationContainer.innerHTML = '';
+
+      textToAnimate.split('').forEach(char => {
+        const letterSpan = document.createElement('span');
+        letterSpan.className = 'preloader-letter';
+        letterSpan.textContent = char === ' ' ? '\u00A0' : char;
+        animationContainer.appendChild(letterSpan);
+      });
+
+      const dot = document.createElement('div');
+      dot.className = 'preloader-dot';
+      animationContainer.appendChild(dot);
+
+      const letters = animationContainer.querySelectorAll('.preloader-letter');
+      let index = 0;
+      const intervalTime = 400;
+
+      const interval = setInterval(()=>{
+        if(index < letters.length){
+          letters[index].style.opacity = '1';
+          letters[index].style.transform = 'translateY(0)';
+          index++;
+        } else {
+          clearInterval(interval);
+          // Fade out preloader
+          preloader.style.transition = 'opacity .6s ease, visibility .6s ease';
+          preloader.style.opacity = '0';
+          setTimeout(()=> {
+            preloader.style.display = 'none';
+            document.getElementById('footer').style.opacity = 1;
+            appContainer.classList.remove('opacity-0');
+            appContainer.style.opacity = 1;
+          }, 650);
+        }
+      }, intervalTime);
+    }
+
+    // ===== Privacy modal open/close =====
+    function openPrivacyModal(ev){
+      if(ev) ev.preventDefault();
+      const modal = document.getElementById('privacy-modal');
+      if(!modal) return;
+      modal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+    }
+    function closePrivacyModal(){
+      const modal = document.getElementById('privacy-modal');
+      if(!modal) return;
+      modal.classList.add('hidden');
+      // só restaura rolagem se player também estiver fechado
+      const playerModal = document.getElementById('player-modal');
+      if(!playerModal.classList.contains('open')){
+        document.body.style.overflow = 'auto';
+      }
+    }
+
+    // ===== PWA: registro do service worker + beforeinstallprompt handling =====
+    if('serviceWorker' in navigator){
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        console.log('Service Worker registrado:', reg);
+      }).catch(err => console.warn('Erro registrar SW:', err));
+    }
+
+    let deferredPrompt = null;
+    const installButton = document.getElementById('installButton');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installButton.classList.remove('hidden');
+      installButton.setAttribute('aria-hidden','false');
+
+      installButton.onclick = async () => {
+        if(!deferredPrompt) return;
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice;
+        if(choice.outcome === 'accepted'){
+          console.log('Usuário aceitou instalar a app');
+        } else {
+          console.log('Usuário recusou instalar a app');
+        }
+        deferredPrompt = null;
+        installButton.classList.add('hidden');
+      };
+    });
+
+    // Se o usuário já instalou, esconde o botão
+    window.addEventListener('appinstalled', () => {
+      console.log('App instalada');
+      installButton.classList.add('hidden');
+    });
+
+    // ===== Inicialização =====
+    window.onload = () => {
+      // inicializa carrosséis
+      renderContentSections();
+      // ajusta footer visibilidade
+      document.getElementById('footer').style.opacity = 0;
+      // preloader
+      handlePreloader();
+
+      // Permite re-render ao redimensionar (para trocar entre modo duplicado e simples)
+      let resizeTimer;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(renderContentSections, 250);
+      });
+    };
+
+    // Expõe funções globais necessárias (já usadas no HTML gerado)
+    window.openPlayer = openPlayer;
+    window.playEpisode = playEpisode;
+    window.closePlayer = closePlayer;
+    window.openPrivacyModal = openPrivacyModal;
+    window.closePrivacyModal = closePrivacyModal;
+  </script>
+</body>
+</html>
